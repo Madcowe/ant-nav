@@ -112,7 +112,7 @@ pub fn fold_normalised(name: &XorName, dimensions: usize) -> Result<Vec<f64>> {
             if bits == 0 {
                 0.0
             } else {
-                val as f64 / (1u128 << bits as u32) as f64
+                val as f64 / 2f64.powi(bits as i32)
             }
         })
         .collect())
