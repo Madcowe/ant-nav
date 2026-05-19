@@ -1,0 +1,13 @@
+[package]
+name = "ant-fold"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic mapping between Autonomi XorName addresses and N-dimensional coordinates via Z-order (Morton) encoding."
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+xor_name = "5"
+thiserror = "2"
+
+[dev-dependencies]
+rand = "0.8"
