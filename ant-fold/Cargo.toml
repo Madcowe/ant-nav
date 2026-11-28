@@ -10,4 +10,5 @@ xor_name = "5"
 thiserror = "2"
 
 [dev-dependencies]
+autonomi = "0.10"
 rand = "0.8"
