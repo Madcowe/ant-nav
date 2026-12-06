@@ -239,8 +239,8 @@ fn render_addresses(set: &AddressSet, include_datamap: bool, json: bool) -> Resu
     if json {
         let value = json!({
             "file_size": set.file_size,
-            "content_chunks": set.content.len(),
-            "datamap_chunks": set.datamap_chunks.len(),
+            "content_chunk_count": set.content.len(),
+            "datamap_chunk_count": set.datamap_chunks.len(),
             "content": set.content.iter().map(address_hex).collect::<Vec<_>>(),
             "datamap_chunks": set.datamap_chunks.iter().map(address_hex).collect::<Vec<_>>(),
         });

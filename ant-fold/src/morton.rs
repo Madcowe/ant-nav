@@ -8,7 +8,7 @@
 /// `bit_index` 0 is the LSB of byte 31; `bit_index` 255 is the MSB of byte 0.
 #[inline]
 fn get_bit(bytes: &[u8; 32], bit_index: usize) -> bool {
-    debug_assert!(bit_index < 256);
+    assert!(bit_index < 256, "bit_index {bit_index} out of range");
     let byte_idx = 31 - (bit_index / 8);
     let bit_within_byte = bit_index % 8;
     (bytes[byte_idx] >> bit_within_byte) & 1 == 1
@@ -17,7 +17,7 @@ fn get_bit(bytes: &[u8; 32], bit_index: usize) -> bool {
 /// Set a single bit in a 32-byte big-endian array.
 #[inline]
 fn set_bit(bytes: &mut [u8; 32], bit_index: usize, value: bool) {
-    debug_assert!(bit_index < 256);
+    assert!(bit_index < 256, "bit_index {bit_index} out of range");
     let byte_idx = 31 - (bit_index / 8);
     let bit_within_byte = bit_index % 8;
     if value {
@@ -35,7 +35,11 @@ fn set_bit(bytes: &mut [u8; 32], bit_index: usize, value: bool) {
 ///
 /// Returns a Vec of length `n`. Uses `u16` because a single axis can hold
 /// up to 256 bits (when n=1), which exceeds `u8::MAX`.
+///
+/// # Panics
+/// Debug-only assertion that `n > 0`. Callers must validate first.
 pub fn compute_bits_per_axis(n: usize) -> Vec<u16> {
+    debug_assert!(n > 0, "compute_bits_per_axis: n must be > 0");
     let base = (256 / n) as u16;
     let extra = 256 % n;
     (0..n)

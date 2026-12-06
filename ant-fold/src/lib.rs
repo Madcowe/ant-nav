@@ -36,18 +36,14 @@ use xor_name::XorName;
 ///
 /// # Arguments
 /// * `name` — the `XorName` to fold
-/// * `dimensions` — number of output dimensions (1..=256)
+/// * `dimensions` — number of output dimensions (2..=256)
 ///
 /// # Returns
 /// A `Vec<u128>` of length `dimensions`, one coordinate per axis.
 ///
 /// # Errors
-/// Returns [`FoldError::InvalidDimensions`] if `dimensions` is 0 or > 256.
-///
-/// # Panics
-/// For `dimensions == 1`, the full 256-bit value exceeds `u128`. In this case
-/// only the lower 128 bits are returned (the upper 128 bits are lost). Use
-/// `dimensions >= 2` for lossless round-trips.
+/// Returns [`FoldError::InvalidDimensions`] if `dimensions` is < 2 or > 256.
+/// `dimensions == 1` is rejected because 256 bits cannot fit in a single `u128`.
 pub fn fold(name: &XorName, dimensions: usize) -> Result<Vec<u128>> {
     validate_dimensions(dimensions)?;
     Ok(morton::deinterleave(&name.0, dimensions))
@@ -63,13 +59,16 @@ pub fn fold(name: &XorName, dimensions: usize) -> Result<Vec<u128>> {
 /// * `dimensions` — the number of dimensions (must equal `coords.len()`)
 ///
 /// # Errors
-/// - [`FoldError::InvalidDimensions`] if `dimensions` is 0, > 256,
-///   or doesn't match `coords.len()`.
+/// - [`FoldError::InvalidDimensions`] if `dimensions` is < 2 or > 256.
+/// - [`FoldError::CoordinateLengthMismatch`] if `dimensions` doesn't match `coords.len()`.
 /// - [`FoldError::CoordinateOverflow`] if any coordinate exceeds its bit budget.
 pub fn unfold(coords: &[u128], dimensions: usize) -> Result<XorName> {
     validate_dimensions(dimensions)?;
     if coords.len() != dimensions {
-        return Err(FoldError::InvalidDimensions(dimensions));
+        return Err(FoldError::CoordinateLengthMismatch {
+            expected: dimensions,
+            got: coords.len(),
+        });
     }
 
     let bpa = morton::compute_bits_per_axis(dimensions);
@@ -85,7 +84,7 @@ pub fn unfold(coords: &[u128], dimensions: usize) -> Result<XorName> {
                 });
             }
         }
-        // If bits == 128, any u128 value is valid (full range).
+        // If bits >= 128, any u128 value is valid (full range).
     }
 
     let bytes = morton::interleave(coords, &bpa);
@@ -99,11 +98,15 @@ pub fn unfold(coords: &[u128], dimensions: usize) -> Result<XorName> {
 /// fidelity isn't required.
 ///
 /// # Errors
-/// Returns [`FoldError::InvalidDimensions`] if `dimensions` is 0 or > 256.
+/// Returns [`FoldError::InvalidDimensions`] if `dimensions` is < 2 or > 256.
 pub fn fold_normalised(name: &XorName, dimensions: usize) -> Result<Vec<f64>> {
     validate_dimensions(dimensions)?;
     let coords = morton::deinterleave(&name.0, dimensions);
     let bpa = morton::compute_bits_per_axis(dimensions);
+
+    /// Largest f64 strictly less than 1.0 — prevents rounding up to 1.0
+    /// for axes with > 53 bits where f64 precision is lost.
+    const JUST_UNDER_ONE: f64 = f64::from_bits(0x3FEFFFFFFFFFFFFF);
 
     Ok(coords
         .iter()
@@ -112,7 +115,7 @@ pub fn fold_normalised(name: &XorName, dimensions: usize) -> Result<Vec<f64>> {
             if bits == 0 {
                 0.0
             } else {
-                val as f64 / 2f64.powi(bits as i32)
+                (val as f64 / 2f64.powi(bits as i32)).min(JUST_UNDER_ONE)
             }
         })
         .collect())
@@ -124,15 +127,18 @@ pub fn fold_normalised(name: &XorName, dimensions: usize) -> Result<Vec<f64>> {
 /// The first `256 % n` axes get `⌊256/n⌋ + 1` bits; the rest get `⌊256/n⌋`.
 ///
 /// # Errors
-/// Returns [`FoldError::InvalidDimensions`] if `dimensions` is 0 or > 256.
+/// Returns [`FoldError::InvalidDimensions`] if `dimensions` is < 2 or > 256.
 pub fn bits_per_axis(dimensions: usize) -> Result<Vec<u16>> {
     validate_dimensions(dimensions)?;
     Ok(morton::compute_bits_per_axis(dimensions))
 }
 
-/// Validate that dimensions is in the allowed range 1..=256.
+/// Validate that dimensions is in the allowed range 2..=256.
+///
+/// `dimensions == 1` is rejected because a single axis would need 256 bits,
+/// which exceeds the `u128` coordinate type.
 fn validate_dimensions(dimensions: usize) -> Result<()> {
-    if dimensions == 0 || dimensions > 256 {
+    if dimensions < 2 || dimensions > 256 {
         return Err(FoldError::InvalidDimensions(dimensions));
     }
     Ok(())
@@ -251,6 +257,14 @@ mod tests {
     }
 
     #[test]
+    fn error_one_dimension() {
+        let name = XorName([0u8; 32]);
+        assert!(fold(&name, 1).is_err());
+        assert!(unfold(&[0], 1).is_err());
+        assert!(fold_normalised(&name, 1).is_err());
+    }
+
+    #[test]
     fn error_257_dimensions() {
         let name = XorName([0u8; 32]);
         assert!(fold(&name, 257).is_err());
@@ -285,6 +299,19 @@ mod tests {
     }
 
     #[test]
+    fn normalised_all_ones_stays_below_one() {
+        let name = XorName([0xFF; 32]);
+        // For dimensions 2-4, each axis has ≥ 64 bits (above f64 precision).
+        // The maximum coordinate (2^bits - 1) must NOT round up to 1.0.
+        for dim in [2, 3, 4] {
+            let norm = fold_normalised(&name, dim).unwrap();
+            for (axis, &v) in norm.iter().enumerate() {
+                assert!(v < 1.0, "dim={dim} axis={axis}: value {v} must be < 1.0");
+            }
+        }
+    }
+
+    #[test]
     fn normalised_all_zeros() {
         let name = XorName([0u8; 32]);
         let norm = fold_normalised(&name, 4).unwrap();
@@ -297,7 +324,7 @@ mod tests {
 
     #[test]
     fn bits_per_axis_sum() {
-        for n in 1..=256 {
+        for n in 2..=256 {
             let bpa = bits_per_axis(n).unwrap();
             assert_eq!(bpa.len(), n);
             let total: usize = bpa.iter().map(|&b| b as usize).sum();
@@ -308,6 +335,7 @@ mod tests {
     #[test]
     fn bits_per_axis_error() {
         assert!(bits_per_axis(0).is_err());
+        assert!(bits_per_axis(1).is_err());
         assert!(bits_per_axis(257).is_err());
     }
 }

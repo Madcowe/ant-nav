@@ -178,7 +178,25 @@ fn hex_text(bytes: &[u8]) -> Result<Option<Vec<u8>>> {
     ))
 }
 
+/// Maximum datamap size we'll attempt to deserialize (4 MiB).
+///
+/// A datamap that exceeds this would itself be chunked by self-encryption,
+/// so anything larger is either malformed or malicious. This prevents
+/// unbounded allocation from crafted inputs (e.g., a tiny bincode payload
+/// claiming billions of chunks).
+const MAX_DATAMAP_BYTES: usize = 4 * 1024 * 1024;
+
 fn parse_binary_datamap(bytes: &[u8], what: &str) -> Result<DataMap> {
+    if bytes.len() > MAX_DATAMAP_BYTES {
+        bail!(
+            "{what} is {} bytes ({} MiB), exceeding the {MAX_DATAMAP_BYTES}-byte \
+             ({}) datamap size limit",
+            bytes.len(),
+            bytes.len() / (1024 * 1024),
+            MAX_DATAMAP_BYTES / (1024 * 1024)
+        );
+    }
+
     let mut errors: Vec<String> = Vec::new();
 
     match rmp_serde::from_slice::<DataMap>(bytes) {

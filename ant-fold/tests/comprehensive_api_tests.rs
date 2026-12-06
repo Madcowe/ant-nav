@@ -13,7 +13,7 @@ fn random_xorname() -> XorName {
 #[test]
 fn test_comprehensive_random_roundtrips() {
     // Generate 100 random XorNames and test them across ALL valid dimensions from 2 to 256.
-    // We skip dimension 1 because 1D folding loses the upper 128 bits.
+    // Dimension 1 is rejected: 256 bits cannot fit in a single u128.
     let names: Vec<XorName> = (0..100).map(|_| random_xorname()).collect();
 
     for name in &names {
@@ -38,7 +38,7 @@ fn test_comprehensive_normalised_bounds() {
 
     for name in &names {
         // Test a few select dimensions to save time, including extremes
-        for dim in [1, 2, 3, 7, 16, 64, 127, 256] {
+        for dim in [2, 3, 7, 16, 64, 127, 256] {
             let coords = fold_normalised(name, dim).expect("Normalised folding failed");
             assert_eq!(coords.len(), dim);
             
@@ -62,6 +62,11 @@ fn test_comprehensive_error_handling() {
     assert!(matches!(unfold(&[], 0), Err(FoldError::InvalidDimensions(0))));
     assert!(matches!(fold_normalised(&name, 0), Err(FoldError::InvalidDimensions(0))));
     assert!(matches!(bits_per_axis(0), Err(FoldError::InvalidDimensions(0))));
+    // Invalid dimension 1 (256 bits cannot fit in u128)
+    assert!(matches!(fold(&name, 1), Err(FoldError::InvalidDimensions(1))));
+    assert!(matches!(unfold(&[0], 1), Err(FoldError::InvalidDimensions(1))));
+    assert!(matches!(fold_normalised(&name, 1), Err(FoldError::InvalidDimensions(1))));
+    assert!(matches!(bits_per_axis(1), Err(FoldError::InvalidDimensions(1))));
 
     // Invalid dimension > 256
     assert!(matches!(fold(&name, 257), Err(FoldError::InvalidDimensions(257))));
@@ -71,7 +76,7 @@ fn test_comprehensive_error_handling() {
 
     // Unfold with mismatched coords length
     let coords = vec![0u128; 3];
-    assert!(matches!(unfold(&coords, 4), Err(FoldError::InvalidDimensions(4))));
+    assert!(matches!(unfold(&coords, 4), Err(FoldError::CoordinateLengthMismatch { expected: 4, got: 3 })));
 
     // Coordinate overflow
     for dim in 2..=256 {
@@ -154,6 +159,22 @@ fn test_random_coordinate_overflows() {
             let res = unfold(&coords, dim);
             assert!(
                 matches!(res, Err(FoldError::CoordinateOverflow { axis: a, .. }) if a == axis_to_corrupt)
+            );
+        }
+    }
+}
+
+#[test]
+fn test_normalised_all_ones_never_reaches_one() {
+    let name = XorName([0xFF; 32]);
+    // For low dimensions each axis has ≥ 64 bits, exceeding f64 precision.
+    // The maximum coordinate (2^bits - 1) must NOT round up to 1.0.
+    for dim in [2, 3, 4, 5, 6, 7, 8] {
+        let norm = fold_normalised(&name, dim).unwrap();
+        for (axis, &val) in norm.iter().enumerate() {
+            assert!(
+                val < 1.0,
+                "dim={dim} axis={axis}: value {val} must be < 1.0"
             );
         }
     }

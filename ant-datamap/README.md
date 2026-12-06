@@ -58,7 +58,8 @@ Output formats:
 
 - `extract` text: one hex address per line (`--include-datamap-chunks` appends
   the datamap chunk addresses that had to be fetched, one per recursion level).
-- `extract --json`: `file_size`, counts, and both address lists.
+- `extract --json`: `file_size`, `content_chunk_count`, `datamap_chunk_count`,
+  and both address lists (`content`, `datamap_chunks`).
 - `fold` text: `x,y,z` per line, ready for `gnuplot`/`plotly`.
 - `fold --json`: `{address, coords}` per point; exact `u128` coordinates are
   strings because they exceed JSON's safe integer range, `--normalised` values
