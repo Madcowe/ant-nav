@@ -105,3 +105,7 @@ let set = resolve(root, |name| store_chunk(name))?;  // any depth
   client stack the installed `ant` ships (Saorsa/QUIC transport). `autonomi`
   0.10.2 was tried first and could not bootstrap against mainnet: it dials
   libp2p/TCP peers that carry peer ids, and this network answers on QUIC.
+
+## License
+
+MIT — see [LICENSE](../LICENSE).

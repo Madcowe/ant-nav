@@ -63,3 +63,7 @@ See the individual crate READMEs for full API docs and CLI reference:
 cargo build --workspace
 cargo test --workspace
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

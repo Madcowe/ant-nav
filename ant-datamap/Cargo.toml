@@ -3,7 +3,7 @@ name = "ant-datamap"
 version = "0.1.0"
 edition = "2021"
 description = "Extract every content chunk address from an Autonomi self-encryption datamap, recursively."
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [dependencies]
 ant-fold = { path = "../ant-fold" }
